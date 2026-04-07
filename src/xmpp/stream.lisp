@@ -141,14 +141,13 @@
 
 (defun xmpp-stream-read-stream-start (stream)
   "Read the opening stream:stream tag and initial features."
-  (let ((buffer (make-array 8192 :element-type 'character :fill-pointer 0))
+  (let ((buffer (make-array 8192 :element-type '(unsigned-byte 8) :fill-pointer 0))
         (in (stream-input stream)))
     (loop for byte = (read-byte in nil nil)
           while byte
-          for c = (code-char byte)
-          do (vector-push-extend c buffer)
-          when (char= c #\>)
-            do (let ((str (coerce buffer 'string)))
+          do (vector-push-extend byte buffer)
+          when (= byte #x3E) ;; #\>
+            do (let ((str (babel:octets-to-string buffer :encoding :utf-8)))
                  (when (and (null (stream-id stream))
                             (search "<stream:stream" str))
                    (let ((id-start (or (search "id='" str) (search "id=\"" str))))
@@ -184,18 +183,17 @@
 
 (defun xmpp-stream-read-element (stream)
   "Read a complete XML element from the stream."
-  (let ((buffer (make-array 4096 :element-type 'character :fill-pointer 0))
+  (let ((buffer (make-array 4096 :element-type '(unsigned-byte 8) :fill-pointer 0))
         (in (stream-input stream))
         (depth 0)
         (in-tag nil)
         (root-name nil))
     (loop for byte = (read-byte in nil nil)
           while byte
-          for c = (code-char byte)
-          do (vector-push-extend c buffer)
-          when (char= c #\<) do (setf in-tag t)
-          when (and in-tag (char= c #\>))
-            do (let* ((str (coerce buffer 'string))
+          do (vector-push-extend byte buffer)
+          when (= byte #x3C) do (setf in-tag t) ;; #\<
+          when (and in-tag (= byte #x3E)) ;; #\>
+            do (let* ((str (babel:octets-to-string buffer :encoding :utf-8))
                       (tag-start (position #\< str :from-end t))
                       (tag-content (when tag-start (subseq str (1+ tag-start)))))
                  (setf in-tag nil)
